@@ -1,0 +1,334 @@
+import { GameUI } from './game-ui.js';
+import { Game3D } from './game-3d.js';
+import { GameLogic } from './game-logic.js';
+import { GameAudio } from './game-audio.js';
+import { Achievements } from './achievements.js';
+
+const GRAVITY = -30;
+const JUMP_FORCE = 10;
+const LANE_WIDTH = 4;
+
+// ZMĚNA: Přidáno klíčové slovo 'export', aby bylo možné třídu importovat v main.js
+export class GameCore {
+    constructor() {
+        this.ui = new GameUI();
+        this.logic = new GameLogic();
+        this.audio = new GameAudio();
+        this.achievements = new Achievements();
+        this.threeD = new Game3D({
+            canvas: this.ui.elements['game-canvas'],
+            onCollision: (type, index) => this.handleCollision(type, index),
+            onObstacleDodged: () => this.handleObstacleDodged()
+        });
+
+        this.gameState = null;
+        this.animationFrame = null;
+        this.touchStart = null;
+        this.menuAnimationFrame = null;
+
+        this.lastSwipeUpTime = 0;
+        this.lastJumpKeyPressTime = 0;
+        this.doubleTapDelay = 300;
+
+        this.init();
+    }
+
+    async init() {
+        const menuLoadingText = this.ui.elements['menu-loading-text'];
+        const menuLoadingContainer = this.ui.elements['menu-loading-container'];
+        const playBtn = this.ui.elements['play-btn'];
+
+        try {
+            menuLoadingText.textContent = 'Načítám 3D scénu...';
+            await this.threeD.init();
+            
+            menuLoadingText.textContent = 'Inicializuji audio...';
+            this.audio.init();
+
+            this.setupEventListeners();
+            this.logic.loadStats(this.ui.elements);
+
+            menuLoadingContainer.style.display = 'none';
+            playBtn.disabled = false;
+            
+            this.menuLoop();
+        } catch (error) {
+            console.error("Fatální chyba při inicializaci hry:", error);
+            this.ui.showScreen('webgl-fallback');
+        }
+    }
+
+    setupEventListeners() {
+        const addListener = (id, event, handler) => {
+            const element = this.ui.elements[id];
+            if (element) {
+                element.addEventListener(event, handler);
+            }
+        };
+
+        addListener('play-btn', 'click', () => this.startGame());
+        addListener('restart-btn', 'click', () => this.startGame());
+        addListener('menu-btn', 'click', () => {
+            this.ui.showScreen('main-menu');
+            if (this.threeD.player) this.threeD.player.mesh.visible = false;
+            this.menuLoop();
+        });
+        addListener('pause-btn', 'click', () => this.togglePause());
+
+        window.addEventListener('resize', () => this.threeD.onWindowResize());
+        window.addEventListener('keydown', (e) => this.handleInput('keydown', e));
+
+        const canvas = this.ui.elements['game-canvas'];
+        if (canvas) {
+            canvas.addEventListener('touchstart', (e) => this.handleInput('touchstart', e), { passive: false });
+            canvas.addEventListener('touchend', (e) => this.handleInput('touchend', e), { passive: false });
+        }
+    }
+
+    startGame() {
+        if (this.menuAnimationFrame) {
+            cancelAnimationFrame(this.menuAnimationFrame);
+            this.menuAnimationFrame = null;
+        }
+        
+        this.audio.resumeContext();
+        this.gameState = this.logic.getInitialGameState();
+        this.gameState.isDoingTrick = false; 
+        this.gameState.isDoingFrontFlip = false;
+        this.logic.resetSkills();
+        this.threeD.reset();
+        this.ui.showScreen('game-screen');
+        this.ui.updateLives(this.gameState.lives);
+        
+        if (this.animationFrame) cancelAnimationFrame(this.animationFrame);
+        this.gameLoop();
+    }
+    
+    menuLoop() {
+        if (this.menuAnimationFrame) cancelAnimationFrame(this.menuAnimationFrame);
+        this.menuAnimationFrame = requestAnimationFrame(() => this.menuLoop());
+        const delta = this.threeD.clock.getDelta();
+        this.threeD.updateMenuBackground(delta);
+    }
+    
+    gameLoop() {
+        if (!this.gameState || !this.gameState.isPlaying) return;
+        this.animationFrame = requestAnimationFrame(() => this.gameLoop());
+        if (this.gameState.isPaused) return;
+
+        const delta = this.threeD.clock.getDelta();
+        this.update(delta);
+    }
+
+    update(delta) {
+        this.logic.updateScore(this.gameState, delta);
+        this.ui.updateScore(this.gameState.score);
+        this.ui.updateCombo(this.gameState.combo, this.gameState.comboMultiplier);
+        this.logic.updatePlayerVerticalPosition(this.gameState, delta, GRAVITY);
+        this.logic.updateSkills(delta, null);
+
+        const targetX = (this.gameState.lane - 1) * LANE_WIDTH;
+        this.threeD.update(this.gameState, targetX, delta);
+        
+        // Check achievements každých 30 frames
+        if (Math.random() < 0.033) {
+            const newAchievements = this.achievements.check(this.gameState);
+            newAchievements.forEach(ach => {
+                this.ui.showAchievement(ach);
+                this.audio.playSound('powerup_shield');
+                this.audio.vibrate(100);
+            });
+        }
+    }
+
+    handleCollision(type, index) {
+        if (type.startsWith('powerup')) {
+            const powerupType = this.logic.collectPowerup(this.gameState, index, this.threeD.gameObjects);
+            if (powerupType === 'life' || powerupType === 'shield') {
+                this.ui.updateLives(this.gameState.lives);
+                this.audio.playSound('powerup_shield');
+            } else {
+                this.audio.playSound('powerup');
+            }
+            this.audio.vibrate(50);
+            // Lehký shake při powerupu
+            this.threeD.addCameraShake(0.1);
+        } else if (type === 'obstacle') {
+            if (this.gameState.invincibilityTimer > 0) return;
+
+            if (this.logic.consumeShield(this.gameState)) {
+                this.audio.playSound('shield_break');
+                this.threeD.triggerShieldBreakEffect();
+                if(this.threeD.gameObjects[index]) this.threeD.gameObjects[index].mesh.visible = false;
+                this.gameState.invincibilityTimer = 1000;
+                // Střední shake při ztrátě štítu
+                this.threeD.addCameraShake(0.5);
+            } else {
+                document.getElementById('collision-flash').classList.add('flash');
+                setTimeout(() => document.getElementById('collision-flash').classList.remove('flash'), 500);
+                this.audio.vibrate([100, 50, 100]);
+                this.audio.playSound('collision');
+
+                const isGameOver = this.logic.handlePlayerHit(this.gameState);
+                this.ui.updateLives(this.gameState.lives);
+                
+                // Silný shake při zásahu
+                this.threeD.addCameraShake(1.0);
+                
+                if (isGameOver) {
+                    this.gameOver();
+                }
+            }
+        }
+    }
+    
+    handleObstacleDodged() {
+        if (!this.gameState || !this.gameState.isPlaying) return;
+        
+        const combo = this.logic.incrementCombo(this.gameState);
+        this.gameState.runStats.obstaclesDodged++;
+        
+        // Vizuální feedback pro combo
+        if (combo > 0 && combo % 5 === 0) {
+            this.threeD.addCameraShake(0.15);
+            this.audio.vibrate(30);
+        }
+    }
+
+    gameOver() {
+        if (!this.gameState.isPlaying) return;
+        this.gameState.isPlaying = false;
+        
+        const finalStats = this.logic.getFinalStats(this.gameState);
+        this.logic.saveStats(finalStats);
+        this.ui.showGameOver(finalStats);
+    }
+    
+    handleInput(type, event) {
+        if (!this.gameState || !this.gameState.isPlaying || this.gameState.isPaused) return;
+
+        if (type === 'touchstart') {
+            event.preventDefault();
+            this.touchStart = { x: event.touches[0].clientX, y: event.touches[0].clientY };
+        } else if (type === 'touchend') {
+            event.preventDefault();
+            if (!this.touchStart) return;
+            const dx = event.changedTouches[0].clientX - this.touchStart.x;
+            const dy = event.changedTouches[0].clientY - this.touchStart.y;
+            if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 30) {
+                this.gameState.lane = Math.max(0, Math.min(2, this.gameState.lane + (dx > 0 ? 1 : -1)));
+            } else if (Math.abs(dy) > 30) {
+                if (dy < 0) {
+                    const now = Date.now();
+                    if (now - this.lastSwipeUpTime < this.doubleTapDelay) {
+                        this.doSuperJump();
+                        this.lastSwipeUpTime = 0;
+                    } else {
+                        this.doJump();
+                    }
+                    this.lastSwipeUpTime = now;
+                } else {
+                    this.doDash();
+                }
+            }
+            this.touchStart = null;
+        } else if (type === 'keydown') {
+            switch (event.code) {
+                case 'ArrowLeft': case 'KeyA': this.gameState.lane = Math.max(0, this.gameState.lane - 1); break;
+                case 'ArrowRight': case 'KeyD': this.gameState.lane = Math.min(2, this.gameState.lane + 1); break;
+                case 'ArrowUp': case 'KeyW': case 'Space': 
+                    event.preventDefault();
+                    const now = Date.now();
+                    if (now - this.lastJumpKeyPressTime < this.doubleTapDelay) {
+                        this.doSuperJump();
+                        this.lastJumpKeyPressTime = 0;
+                    } else {
+                        this.doJump();
+                    }
+                    this.lastJumpKeyPressTime = now;
+                    break;
+                case 'ArrowDown': case 'KeyS': event.preventDefault(); this.doDash(); break;
+            }
+        }
+    }
+
+    doJump() {
+        if (this.logic.canJump(this.gameState)) {
+            this.gameState.playerVelocityY = JUMP_FORCE;
+            this.gameState.jumpCount = 1;
+            this.gameState.runStats.jumps++;
+            this.audio.playSound('jump');
+            
+            // Particle efekt při skoku
+            this.threeD.emitParticles(
+                this.threeD.player.mesh.position,
+                10,
+                0x00ffff,
+                3
+            );
+        } else if (this.logic.canDoubleJump(this.gameState)) {
+            this.gameState.playerVelocityY = JUMP_FORCE * 0.9;
+            this.gameState.jumpCount = 2;
+            this.logic.activateSkill('doubleJump');
+            this.gameState.runStats.jumps++;
+            this.gameState.isDoingTrick = true;
+            this.audio.playSound('jump');
+            
+            // Větší efekt při double jump
+            this.threeD.emitParticles(
+                this.threeD.player.mesh.position,
+                20,
+                0xff00c8,
+                4
+            );
+        }
+    }
+
+    doSuperJump() {
+        if (this.logic.canJump(this.gameState) && this.logic.canSuperJump(this.gameState)) {
+            this.logic.activateSkill('superJump');
+            this.gameState.playerVelocityY = JUMP_FORCE * 1.5;
+            this.gameState.jumpCount = 1;
+            this.gameState.isDoingFrontFlip = true;
+            this.gameState.runStats.jumps++;
+            this.audio.playSound('super_jump');
+            
+            // Masivní efekt při super jump
+            this.threeD.emitParticles(
+                this.threeD.player.mesh.position,
+                30,
+                0xfaff00,
+                5
+            );
+            this.threeD.addCameraShake(0.3);
+        }
+    }
+
+    doDash() {
+        if (this.logic.canDash(this.gameState)) {
+            this.audio.vibrate(75);
+            this.gameState.isDashing = true;
+            this.logic.activateSkill('dash');
+            this.gameState.runStats.dashes++;
+            this.audio.playSound('dash');
+            
+            // Dash efekt - horizontální particles
+            this.threeD.emitParticles(
+                this.threeD.player.mesh.position,
+                15,
+                0x39ff14,
+                6
+            );
+            
+            setTimeout(() => this.gameState.isDashing = false, 300);
+        }
+    }
+
+    togglePause() {
+        if (!this.gameState || !this.gameState.isPlaying) return;
+        this.gameState.isPaused = !this.gameState.isPaused;
+        this.ui.togglePause(this.gameState.isPaused);
+    }
+}
+
+// ZMĚNA: Odstraněno `new GameCore();` z konce souboru.

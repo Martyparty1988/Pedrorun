@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pedrova Jízda - Launcher</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            background: linear-gradient(135deg, #0D0E1B 0%, #1a1b2e 100%);
+            color: #f0f2ff;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 600px;
+            width: 100%;
+            background: rgba(20, 22, 48, 0.8);
+            border-radius: 24px;
+            padding: 40px;
+            box-shadow: 0 20px 60px rgba(0, 221, 255, 0.3);
+            border: 1px solid rgba(0, 221, 255, 0.2);
+        }
+        
+        h1 {
+            text-align: center;
+            font-size: 3rem;
+            margin-bottom: 1rem;
+            background: linear-gradient(135deg, #00ddff 0%, #ff00c8 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            text-shadow: 0 0 30px rgba(0, 221, 255, 0.5);
+        }
+        
+        .subtitle {
+            text-align: center;
+            color: rgba(240, 242, 255, 0.6);
+            margin-bottom: 2rem;
+            font-size: 1.1rem;
+        }
+        
+        .warning {
+            background: rgba(255, 200, 0, 0.1);
+            border: 2px solid rgba(255, 200, 0, 0.3);
+            border-radius: 12px;
+            padding: 20px;
+            margin-bottom: 2rem;
+        }
+        
+        .warning-title {
+            color: #faff00;
+            font-weight: 600;
+            margin-bottom: 10px;
+            font-size: 1.1rem;
+        }
+        
+        .warning-text {
+            color: rgba(240, 242, 255, 0.8);
+            line-height: 1.6;
+        }
+        
+        .options {
+            margin-top: 2rem;
+        }
+        
+        .option {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 16px;
+            padding: 20px;
+            margin-bottom: 15px;
+            border: 1px solid rgba(173, 216, 230, 0.2);
+            transition: all 0.3s ease;
+        }
+        
+        .option:hover {
+            border-color: rgba(0, 221, 255, 0.7);
+            transform: translateY(-2px);
+            box-shadow: 0 10px 30px rgba(0, 221, 255, 0.2);
+        }
+        
+        .option-number {
+            display: inline-block;
+            width: 30px;
+            height: 30px;
+            background: linear-gradient(135deg, #00ddff, #ff00c8);
+            border-radius: 50%;
+            text-align: center;
+            line-height: 30px;
+            font-weight: bold;
+            margin-right: 10px;
+        }
+        
+        .option-title {
+            font-weight: 600;
+            margin-bottom: 8px;
+            font-size: 1.1rem;
+        }
+        
+        .option-desc {
+            color: rgba(240, 242, 255, 0.7);
+            font-size: 0.95rem;
+            line-height: 1.5;
+        }
+        
+        .code {
+            background: rgba(0, 0, 0, 0.3);
+            padding: 12px;
+            border-radius: 8px;
+            font-family: 'Courier New', monospace;
+            font-size: 0.9rem;
+            margin-top: 10px;
+            border: 1px solid rgba(0, 221, 255, 0.2);
+        }
+        
+        .btn {
+            display: inline-block;
+            padding: 12px 24px;
+            background: linear-gradient(135deg, #00ddff, #ff00c8);
+            color: white;
+            text-decoration: none;
+            border-radius: 12px;
+            font-weight: 600;
+            margin-top: 10px;
+            transition: all 0.3s ease;
+            border: none;
+            cursor: pointer;
+            font-size: 1rem;
+        }
+        
+        .btn:hover {
+            transform: scale(1.05);
+            box-shadow: 0 10px 30px rgba(0, 221, 255, 0.4);
+        }
+        
+        .btn-secondary {
+            background: rgba(255, 255, 255, 0.1);
+        }
+        
+        .try-anyway {
+            text-align: center;
+            margin-top: 2rem;
+            padding-top: 2rem;
+            border-top: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        
+        .footer {
+            text-align: center;
+            margin-top: 2rem;
+            color: rgba(240, 242, 255, 0.5);
+            font-size: 0.9rem;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎮 Pedrova Jízda</h1>
+        <p class="subtitle">Vylepšená verze - Enhanced Edition</p>
+        
+        <div class="warning">
+            <div class="warning-title">⚠️ Potřebuješ HTTP server!</div>
+            <div class="warning-text">
+                Tato hra používá ES6 moduly a nemůže běžet přímo z file:// protokolu. 
+                Vyber jednu z možností níže pro spuštění.
+            </div>
+        </div>
+        
+        <div class="options">
+            <div class="option">
+                <div class="option-title">
+                    <span class="option-number">1</span>
+                    Python Server (doporučeno)
+                </div>
+                <div class="option-desc">
+                    Nejjednodušší způsob na desktopu.
+                    <div class="code">
+                        python server.py<br>
+                        # nebo<br>
+                        python -m http.server 5000
+                    </div>
+                    Pak otevři: <a href="http://localhost:5000" target="_blank" style="color: #00ddff;">http://localhost:5000</a>
+                </div>
+            </div>
+            
+            <div class="option">
+                <div class="option-title">
+                    <span class="option-number">2</span>
+                    Online Deploy (nejrychlejší)
+                </div>
+                <div class="option-desc">
+                    Nahraj na hosting a hraj odkudkoliv:
+                    <ul style="margin-top: 10px; margin-left: 20px; color: rgba(240, 242, 255, 0.7);">
+                        <li><a href="https://replit.com" target="_blank" style="color: #00ddff;">Replit.com</a> - Free, okamžité</li>
+                        <li><a href="https://app.netlify.com/drop" target="_blank" style="color: #00ddff;">Netlify Drop</a> - Přetáhni složku</li>
+                        <li><a href="https://pages.github.com" target="_blank" style="color: #00ddff;">GitHub Pages</a> - Navždy zdarma</li>
+                    </ul>
+                </div>
+            </div>
+            
+            <div class="option">
+                <div class="option-title">
+                    <span class="option-number">3</span>
+                    VS Code Live Server
+                </div>
+                <div class="option-desc">
+                    Pokud máš VS Code:
+                    <ol style="margin-top: 10px; margin-left: 20px; color: rgba(240, 242, 255, 0.7);">
+                        <li>Otevři složku ve VS Code</li>
+                        <li>Nainstaluj rozšíření "Live Server"</li>
+                        <li>Pravý klik na index.html → Open with Live Server</li>
+                    </ol>
+                </div>
+            </div>
+            
+            <div class="option">
+                <div class="option-title">
+                    <span class="option-number">4</span>
+                    Node.js HTTP Server
+                </div>
+                <div class="option-desc">
+                    Pokud máš Node.js:
+                    <div class="code">
+                        npm install -g http-server<br>
+                        http-server -p 5000
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="try-anyway">
+            <p style="margin-bottom: 10px; color: rgba(240, 242, 255, 0.6);">
+                Nebo zkus otevřít přímo (nemusí fungovat):
+            </p>
+            <a href="./index.html" class="btn btn-secondary" id="tryButton">
+                ⚡ Zkusit spustit přímo
+            </a>
+        </div>
+        
+        <div class="footer">
+            Pro více informací viz <a href="./JAK-SPUSTIT.md" style="color: #00ddff;">JAK-SPUSTIT.md</a>
+        </div>
+    </div>
+    
+    <script>
+        document.getElementById('tryButton').addEventListener('click', function(e) {
+            if (!confirm('Varování: Přímé spuštění nemusí fungovat kvůli CORS a ES6 modulům.\n\nPokračovat?')) {
+                e.preventDefault();
+            }
+        });
+    </script>
+</body>
+</html>
